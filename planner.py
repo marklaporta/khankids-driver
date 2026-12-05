@@ -38,6 +38,9 @@ NOT_WORK = {"What do you hear?", "The Muffin Man", "Apples & Bananas", "Hickory 
 NOT_WORK_DEFAULT = frozenset(NOT_WORK)
 BOOK_CATS_READERS = ("Early Readers", "Stories")
 INCLUDE_PLAY = False        # False: Logic+ only in LOGIC_OK_CATEGORIES, and NOT_WORK titles (songs etc.) are never assigned
+FILL_SHORT_DAYS = True      # parent 12/5: a day with nothing left to do sends the child to free play (the Learning Path), so a short
+                            # day is topped up with a Practice level of a lesson they passed at 80-89: a new variant, never mastered or
+                            # finished work. Settings "fill_short_days": false keeps short days short.
 BOOK_CATS_NONFIC = ("National Geographic Young Explorer", "Non-Fiction: Animals", "Non-Fiction: Vehicles")
 LETTER_CATS = ("Phonics: Extra", "Lowercase", "Uppercase", "Beginning Letter", "Ending Letter", "Short Vowel")   # item-specific: never credited
 
@@ -50,6 +53,7 @@ def configure(settings):
     for key, name in SETTINGS.items():
         if key in settings: g[name] = int(settings[key])
     if "include_play" in settings: g["INCLUDE_PLAY"] = bool(settings["include_play"])
+    if "fill_short_days" in settings: g["FILL_SHORT_DAYS"] = bool(settings["fill_short_days"])
     g["NOT_WORK"] = (set() if g["INCLUDE_PLAY"] else set(NOT_WORK_DEFAULT)) | set(settings.get("exclude_titles", []))
 def logic_ok(v):
     """Logic+ lessons count as work only in the cognitive categories, unless the family includes play content."""
@@ -291,7 +295,7 @@ def plan(catalog, rows, state, horizon, caps=None):
     # QUEUE MODEL (Fable review 10/11; parent: "populate the next 10 lessons, regardless of where they sit").
     # Every run computes, from their data alone, ONE ranked queue of lessons that are appropriate NOW, then fills the horizon
     # day by day under per-day limits. Sequential strands contribute ONE untested step to the whole plan (the next step
-    # depends on that result). Nothing is padded: a day stays short when only outcome-dependent work is left.
+    # depends on that result). A day short of outcome-independent work gets a top-up (4b, parent 12/5), else stays short.
     # The app then mirrors the plan exactly (process.py: no sticky, no balancing).
     # =====================================================================================================================
     def is_sequential(v):
@@ -520,6 +524,21 @@ def plan(catalog, rows, state, horizon, caps=None):
     for t in nonfic + stories + readers:
         add(t, "Main", "ELA", "book: non-fiction" if t in nonfic else "book: story" if t in stories else "book: early reader", 7, kind="book")
 
+    # ---- 4b. top-up for short days (parent 12/5) ---------------------------------------------------------------------------
+    # The ranked queue often runs out before the horizon does (the next steps wait on results). An empty day sends the child to
+    # free play, so short days take a Practice level of a lesson passed at 80-89: a different variant of a skill that isn't mastered
+    # yet. Never on mastered (>= 90), finished-unscored, struggled, held or superseded work; one per lesson per plan; lowest scores first.
+    if FILL_SHORT_DAYS:
+        queued = {x["title"] for x in Q} | {t for t, _ in confirms}
+        for v in sorted(les.values(), key=lambda v: (v["pct"] or 0, v["pos"])):
+            t = v["title"]
+            if by_title.get(t) is not v or t in queued or v["status"] != "needs_work" or v.get("struggled"): continue
+            if not (PREREQ <= (v["pct"] or 0) < MASTERY) or not is_skill(v) or held_title(t) or checking_title(t): continue
+            if t in rollback_titles or superseded(v): continue
+            lv = next((l for l in ("Practice 1", "Practice 2") if l in v.get("levels", [l]) and l not in v["levels_done"]
+                       and (t, l) not in no_level and f"{t}|{l}" not in attempts), None)
+            if lv: add(t, lv, v["subject"], f"top-up: practice on a {v['pct']} pass ({lv})", 8, strand=strand_of(v), kind="topup")
+
     # ---- 5. fill the horizon from the queue ------------------------------------------------------------------------------
     import math as _math
     for (t, lv), (w, nb) in confirms.items():
@@ -559,13 +578,14 @@ def plan(catalog, rows, state, horizon, caps=None):
         return True
     for i, d in enumerate(horizon):
         days_left = len(horizon) - i
-        for passno in (-1, 0, 1, 2):                  # pass -1: GATES first (11/10); pass 0: a letter every day (parent: "letters every time")
+        for passno in (-1, 0, 1, 2, 3):               # pass -1: GATES first (11/10); pass 0: a letter every day (parent: "letters every time")
             left = sum(1 for x in Q if x["kind"] == "letter" and (x["title"], x["level"]) not in placed)
             # parent 10/12: no letter cap when letters are what's left. Pass 2 lets letters fill any slot nothing better claimed.
             quota = MIN_LETTERS_PER_DAY if passno == 0 else LETTER_SLOTS if passno == 1 else DAILY
             for x in Q:
                 if passno == -1 and x["kind"] != "gate": continue
                 if passno == 0 and x["kind"] != "letter": continue
+                if (passno == 3) != (x["kind"] == "topup"): continue       # pass 3: top-ups, only into what is still empty
                 if fits(d, x, quota):
                     days[d].append(x); placed.add((x["title"], x["level"]))
                     pv = by_title.get(x.get("pair") or "")

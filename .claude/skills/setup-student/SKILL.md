@@ -78,6 +78,9 @@ note that it was skipped.
   every day. If they do, non-fiction about the child's interests comes first, and decodable readers only once the child
   can sound out CVC words.
 - `exclude_titles` [[]]: any specific lessons the parent never wants assigned.
+- `fill_short_days` [true]: when the plan runs out of next steps, top the day up with Practice levels of lessons the child
+  passed at 80-89 (never mastered or finished work), so the assignment list doesn't run dry and send them to free play.
+  False keeps short days short.
 - Starting grade: "scan_keys" (top level of state.json, not inside settings). Start one level below where the child is,
   so holes get found, and let reach probes credit what they already know:
   - age 3-4: `["ELA","Math","Logic+","ELA4","Math4","Logic+4"]`

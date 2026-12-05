@@ -206,9 +206,13 @@ NEVER edit `state/state.json` while `process.py` is running: it saves its in-mem
   - Readiness checks after a hold: ONE lesson of that family in the whole plan, and it is the EASIEST one: the retry of what
     failed (at Basic if available), else the lowest grade. The next run adds the next one, depending on the result.
   - A struggled lesson is never "superseded" by a different lesson's score.
-  - Nothing is padded. The later days of the plan are often short because the remaining appropriate work depends on results
-    the student hasn't produced yet. Each run recomputes, so those days fill as the student progresses. The notes say why a
-    day is short.
+  - The ranked queue often runs out before the horizon does, because the remaining appropriate work depends on results the
+    student hasn't produced yet. An empty day sends the student to free play (with "Show students Assignments first" ON,
+    the app's only lock), so short days get a TOP-UP (settings `fill_short_days`, default true): a Practice level of a
+    lesson passed at 80-89, a new variant of a skill that isn't mastered yet. Lowest scores first, one per lesson per plan,
+    still one per strand per day. Never on mastered, finished-unscored, struggled, held or superseded work. Top-ups only go
+    into what is still empty after everything else. Each run recomputes, so the queue's real next steps replace them as the
+    student progresses. When even the top-up pool runs out, the notes say why a day is short.
 - Books follow settings `books_per_day` (default 0): they are unscored and give no evidence, so never use them to fill
   short days. When the family wants them: non-fiction first, decodable Early Readers only after CVC opens.
 - Today holds up to `daily` like any other day; there is no standing after-play cap. When the parent asks for a smaller or

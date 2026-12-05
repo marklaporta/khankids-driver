@@ -33,6 +33,7 @@
   "horizon_days": 7,
   "include_play": false,
   "books_per_day": 0,
+  "fill_short_days": true,
   "exclude_titles": []
  }
 }
