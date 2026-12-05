@@ -37,10 +37,16 @@ def catalog():
     stale = [k for k in keys if FULL_CAT or k not in latest["keys"]
              or (TODAY - datetime.date.fromisoformat(latest["keys"][k])).days >= 7]
     if stale:
-        r = subprocess.run([sys.executable, "-u", f"{D}/catalog.py", *stale])
-        f = f"{D}/state/catalog-{TODAY}-{'-'.join(stale)}.json"
-        got = json.load(open(f)) if os.path.exists(f) else []
-        ok = {c["subject"] for c in got}
+        got, ok = [], set()
+        for attempt in range(2):                  # 12/4: a first read can fail on the way in (app in the background, not in the teacher view)
+            todo = [k for k in stale if k not in ok]
+            if not todo: break
+            try: safe_open("All Progress")        # start the reader from the teacher view, with the same retries as the Assignments read
+            except Exception as ex: print(f"before the catalog read: {ex!r}", flush=True)
+            r = subprocess.run([sys.executable, "-u", f"{D}/catalog.py", *todo])
+            f = f"{D}/state/catalog-{TODAY}-{'-'.join(todo)}.json"
+            new = json.load(open(f)) if os.path.exists(f) else []
+            got += [c for c in new if c["subject"] not in ok]; ok |= {c["subject"] for c in new}
         if r.returncode != 0 or set(stale) - ok:
             print("WARNING: catalog read failed for", sorted(set(stale) - ok), "- using the last good read for those", flush=True)
         latest["items"] = [c for c in latest["items"] if c["subject"] not in ok] + got
